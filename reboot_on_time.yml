@@ -1,0 +1,18 @@
+---
+- name: Запланировать перезагрузку на 18:30
+  hosts: uncertified
+  become: true
+  gather_facts: false
+
+  vars:
+    reboot_time: "18:30" # HH:MM
+
+  tasks:
+    - name: Перезагрузка по времени
+      ansible.builtin.command:
+        cmd: shutdown -r {{ reboot_time }} "The PC will be reboot at {{ reboot_time }}"
+      changed_when: true
+
+    - name: Display confirmation
+      ansible.builtin.debug:
+        msg: "Перезагрузка на хосте {{ inventory_hostname }} запланирована на {{ reboot_time }}."

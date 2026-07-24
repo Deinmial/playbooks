@@ -1,0 +1,34 @@
+---
+- name: Добавление пользователей в группу tsusers для RDP
+  hosts: uncertified
+  become: true
+  gather_facts: false
+
+  vars:
+    target_group: "tsusers"
+    # Список пользователей для добавления
+    users_to_add:
+      - "a.shapkin"
+      - "altws10admin"
+      - "d.homyakov"
+
+  tasks:
+    - name: Добавляем пользователя {{ item }} в группу {{ target_group }}
+      ansible.builtin.user:
+        name: "{{ item }}"
+        groups: "{{ target_group }}"
+        append: true  # Как -a в usermod (не удаляет из других групп)
+      loop: "{{ users_to_add }}"
+      register: user_results
+
+    - name: Отчёт об изменениях
+      ansible.builtin.debug:
+        msg: "Пользователь {{ item.item }} был добавлен в группу {{ target_group }}"
+      loop: "{{ user_results.results }}"
+      when: item.changed
+
+    - name: Отчёт если пользователь уже в группе
+      ansible.builtin.debug:
+        msg: "Пользователь {{ item.item }} уже состоит в группе {{ target_group }}"
+      loop: "{{ user_results.results }}"
+      when: not item.changed

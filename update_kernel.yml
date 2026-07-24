@@ -1,0 +1,39 @@
+---
+- name: Обновление ядра через update-kernel (ALT Linux)
+  hosts: uncertified
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: apt-get update
+      ansible.builtin.command:
+        cmd: apt-get update
+      changed_when: false
+
+    - name: apt-get install update-kernel
+      ansible.builtin.command:
+        cmd: apt-get install update-kernel -y
+      register: install_result
+      changed_when: "'Установлено' in install_result.stdout or 'Обновлено' in install_result.stdout or 'Setting up' in install_result.stdout"
+
+    - name: apt-get update (повторно)
+      ansible.builtin.command:
+        cmd: apt-get update
+      changed_when: false
+
+    - name: update-kernel
+      ansible.builtin.command:
+        cmd: update-kernel -y
+      register: update_kernel_result
+      # Утилита может ничего не выводить при успехе, поэтому ориентируемся на код возврата 0
+      changed_when: update_kernel_result.rc == 0
+      failed_when: update_kernel_result.rc != 0
+
+    # - name: Перезагрузка сервера
+    #   ansible.builtin.reboot:
+    #     msg: "Перезагрузка после обновления ядра"
+    #   when: update_kernel_result.changed
+
+    - name: Результат
+      ansible.builtin.debug:
+        msg: "Команды выполнены успешно"

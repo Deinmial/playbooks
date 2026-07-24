@@ -1,0 +1,32 @@
+---
+- name: Full system update (Alt Linux style)
+  hosts: uncertified
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Update package cache (apt-get update)
+      ansible.builtin.command:
+        cmd: apt-get update
+      register: update_result
+      changed_when: update_result.rc == 0
+
+    - name: Fix broken dependencies (apt-get -f install -y)
+      ansible.builtin.command:
+        cmd: apt-get -f install -y
+      register: fix_result
+      changed_when: fix_result.rc == 0
+      # Эта команда может ничего не делать, если нет битых пакетов,
+      # но она важна для поддержания целостности системы.
+
+    - name: Dist-upgrade system (apt-get dist-upgrade -y)
+      ansible.builtin.command:
+        cmd: apt-get dist-upgrade -y
+      register: upgrade_result
+      changed_when: "'Setting up' in upgrade_result.stdout or 'Unpacking' in upgrade_result.stdout"
+
+      # Если надо, то надо добавить перезагрузку
+
+    - name: Show update summary
+      ansible.builtin.debug:
+        msg: "Обновление завершено на {{ inventory_hostname }}"

@@ -1,0 +1,42 @@
+---
+- name: Добавление SSH ключа пользователю root
+  hosts: all
+  become: true
+  gather_facts: false
+
+  vars:
+    # Путь к файлу ключа на локалке
+    local_key_path: "/home/GOVIRK.RU/d.homyakov/id_rsa.pub"
+
+    # Настройки для root
+    target_user: "root"
+    ssh_dir: "/root/.ssh"
+    auth_file: "/root/.ssh/authorized_keys"
+
+  tasks:
+    - name: Добавляем ключ из файла в authorized_keys (без дублирования)
+      ansible.builtin.lineinfile:
+        path: "{{ auth_file }}"
+        line: "{{ lookup('file', local_key_path) }}"
+        state: present        # Гарантирует добавление, а не замену
+        create: yes
+        owner: "{{ target_user }}"
+        group: "root"
+        mode: '0600'
+        # Регулярка ищет точное совпадение ключа
+        # Если найдет - не добавит дубль.
+        regexp: "^{{ lookup('file', local_key_path) | regex_escape() }}"
+      register: key_result    # Сохраняем результат в переменную key_result
+
+    - name: Выставляем права на папку .ssh
+      ansible.builtin.file:
+        path: "{{ ssh_dir }}"
+        state: directory
+        owner: "{{ target_user }}"
+        group: "root"
+        mode: '0700'
+
+    - name: Отчет
+      ansible.builtin.debug:
+        msg: "Ключ успешно добавлен в root"
+      when: key_result.changed

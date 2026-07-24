@@ -1,0 +1,45 @@
+---
+- name: Копирование SSH ключа
+  hosts: all
+  become: true
+  gather_facts: false
+
+  vars:
+    src_file: "/home/GOVIRK.RU/d.homyakov/.ssh/id_rsa.pub"
+    dest_user: "d.homyakov"
+    dest_dir: "/home/GOVIRK.RU/{{ dest_user }}/.ssh"
+    dest_file: "{{ dest_dir }}/authorized_keys"
+
+  tasks:
+    - name: Копируем публичный ключ в authorized_keys (дописываем, если файл есть)
+      ansible.builtin.copy:
+        src: "{{ src_file }}"
+        dest: "{{ dest_file }}"
+        owner: "{{ dest_user }}"
+        # Если не указать, то группа будет взята автоматически основной у пользователя
+        mode: '0600'
+        force: no # no означает "не перезаписывать, если файл уже существует", но нам нужно дописать строку.
+
+    # Добавление строки из файла:
+    - name: Добавляем ключ из файла в authorized_keys (без дублирования)
+      ansible.builtin.lineinfile:
+        path: "{{ dest_file }}"
+        line: "{{ lookup('file', src_file) }}"
+        create: yes
+        owner: "{{ dest_user }}"
+        mode: '0600'
+        # Регулярка чтобы не было дублирования если ключ уже есть
+        regexp: "^{{ lookup('file', src_file) | regex_escape() }}"
+      register: result
+
+    - name: Выставляем права на папку .ssh
+      ansible.builtin.file:
+        path: "{{ dest_dir }}"
+        state: directory
+        owner: "{{ dest_user }}"
+        mode: '0700'
+
+    - name: Результат
+      ansible.builtin.debug:
+        msg: "Готово. Ключ добавлен."
+      when: result.changed

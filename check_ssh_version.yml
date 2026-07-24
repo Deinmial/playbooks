@@ -1,0 +1,32 @@
+---
+- name: Проверка версии OpenSSH
+  hosts: uncertified
+  become: true
+  gather_facts: false
+
+  vars:
+    required_ssh_version: "OpenSSH_10.3p1"
+
+  tasks:
+    - name: Получение версии SSH
+      ansible.builtin.command:
+        cmd: ssh -V
+      register: ssh_version_output
+      changed_when: false
+      check_mode: false
+      ignore_errors: true # На случай, если ssh не установлен
+
+    - name: Проверка наличия команды ssh
+      ansible.builtin.fail:
+        msg: "Команда ssh не найдена или не установлена."
+      when: ssh_version_output.rc != 0
+
+    - name: Валидация версии OpenSSH
+      ansible.builtin.assert:
+        that:
+          - "required_ssh_version in ssh_version_output.stderr"
+        fail_msg: >
+          Неверная версия OpenSSH.
+          Ожидается: {{ required_ssh_version }}
+          Найдено: {{ ssh_version_output.stderr | trim }}
+        success_msg: "Версия OpenSSH корректна: {{ required_ssh_version }}"

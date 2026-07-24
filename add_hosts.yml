@@ -1,0 +1,13 @@
+---
+- name: Добавить запись в /etc/hosts
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Убедиться, что запись test.govirk.ru присутствует в /etc/hosts
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^10\.38\.94\.136\s+test\.govirk\.ru'
+        line: '10.38.94.136     test.govirk.ru'
+        state: present
+        # backup: yes

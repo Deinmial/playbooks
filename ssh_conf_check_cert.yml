@@ -1,0 +1,57 @@
+---
+- name: Проверка конфигурации SSHD без внесения изменений
+  hosts: certified
+  become: true
+  gather_facts: false
+
+  vars:
+    sshd_config_path: "/etc/openssh/sshd_config"
+
+    # Ожидаемые ключ и значение
+    expected_ssh_settings:
+      - { key: "Port", value: "25372" }
+      - { key: "PermitRootLogin", value: "without-password" }
+      - { key: "MaxAuthTries", value: "3" }
+      - { key: "PubkeyAuthentication", value: "yes" }
+      - { key: "PasswordAuthentication", value: "no" }
+      - { key: "PermitEmptyPasswords", value: "no" }
+      - { key: "AllowAgentForwarding", value: "no" }
+      - { key: "X11Forwarding", value: "yes" }
+
+  tasks:
+    - name: Проверка существования файла конфигурации
+      ansible.builtin.stat:
+        path: "{{ sshd_config_path }}"
+      register: sshd_file_stat
+
+    - name: Файл конфигурации не найден
+      ansible.builtin.fail:
+        msg: "Файл {{ sshd_config_path }} не найден. Проверьте переменную sshd_config_path."
+      when: not sshd_file_stat.stat.exists
+
+    - name: Чтение содержимого файла конфигурации
+      ansible.builtin.command:
+        cmd: "cat {{ sshd_config_path }}"
+      register: sshd_config_content
+      changed_when: false
+      check_mode: false
+
+    - name: Валидация параметров SSHD
+      ansible.builtin.assert:
+        that:
+          # Находим все не закомментированные строки с необходимыми ключами
+          - "found_values | length > 0"
+          - "found_values[0] == item.value"
+        fail_msg: >
+          Ошибка в настройке '{{ item.key }}'.
+          Ожидается: '{{ item.value }}'.
+          Найдено (первое активное значение): '{% if found_values | length > 0 %}{{ found_values[0] }}{% else %}НЕ НАЙДЕНО{% endif %}'.
+          Убедитесь, что строка раскомментирована и значение совпадает.
+        success_msg: "Параметр {{ item.key }} корректен."
+      vars:
+        # Ищем все совпадения ключа в файле, которые не закомментированы
+        regex_pattern: "^[^#\\n]*?\\s*{{ item.key }}\\s+(\\S+)"
+        found_values: "{{ sshd_config_content.stdout | regex_findall(regex_pattern, multiline=True) }}"
+      loop: "{{ expected_ssh_settings }}"
+      loop_control:
+        label: "{{ item.key }} = {{ item.value }}"

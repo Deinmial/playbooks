@@ -1,0 +1,52 @@
+---
+- name: Full system update and Kernel upgrade (Alt Linux)
+  hosts: uncertified
+  become: true
+  gather_facts: false
+
+  vars:
+    reboot_time: "22:00" # HH:MM
+
+  tasks:
+    - name: Update package cache
+      ansible.builtin.command:
+        cmd: apt-get update
+      changed_when: false # Обновление кэша не меняет состояние пакетов
+
+    - name: Fix broken dependencies
+      ansible.builtin.command:
+        cmd: apt-get -f install -y
+      changed_when: false # Обычно ничего не меняет, если система цела
+      ignore_errors: true # Если нет битых пакетов, команда может вернуть warning, игнорируем
+
+    - name: Dist-upgrade system packages
+      ansible.builtin.command:
+        cmd: apt-get dist-upgrade -y
+      register: dist_upgrade_result
+      # Считаем изменением, если были распакованы пакеты
+      changed_when: "'Unpacking' in dist_upgrade_result.stdout or 'Setting up' in dist_upgrade_result.stdout"
+
+    - name: Install update-kernel
+      ansible.builtin.command:
+        cmd: apt-get install -y update-kernel
+      register: install_uk_result
+      changed_when: "'Setting up' in install_uk_result.stdout or 'Unpacking' in install_uk_result.stdout"
+      failed_when: false # Не считаем ошибкой, если пакет уже установлен
+
+    - name: Run update-kernel
+      ansible.builtin.command:
+        cmd: update-kernel -y
+      register: kernel_update_result
+      # update-kernel может требовать времени
+      async: 600 # Ждать до 10 минут
+      poll: 10   # Проверять статус каждые 10 секунд
+      changed_when: kernel_update_result.rc == 0
+
+    - name: Schedule reboot at time
+      ansible.builtin.command:
+        cmd: shutdown -r {{ reboot_time }} "Reboot after kernel update"
+      changed_when: true
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "Обновление завершено. Перезагрузка на хосте {{ inventory_hostname }} запланирована на {{ reboot_time }}."

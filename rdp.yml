@@ -1,0 +1,71 @@
+---
+- name: Настройка XRDP
+  hosts: uncertified
+  become: true
+
+  vars:
+    # Список пользователей для добавления в группу tsusers
+    rdp_users:
+      - "d.homyakov"
+      - "altws10admin"
+      - "a.shapkin"
+
+    # Выбор окружения рабочего стола
+    desktop_env: "mate"
+
+    session_commands:
+      mate: "mate-session"
+      xfce4: "startxfce4"
+      gnome: "gnome-session"
+      kde: "startkde"
+      default: "mate-session"
+
+  tasks:
+    - name: Обновление кэша пакетов
+      command: apt-get update
+      changed_when: false
+
+    - name: Установка пакета xrdp
+      package:
+        name: xrdp
+        state: installed
+
+    - name: Включение и запуск службы xrdp
+      systemd:
+        name: xrdp
+        enabled: yes
+        state: started
+        daemon_reload: yes
+
+    - name: Настройка /etc/xrdp/startwm.sh
+      block:
+        - name: Добавление команды сессии перед exit 0
+          lineinfile:
+            path: /etc/xrdp/startwm.sh
+            insertafter: "^exit 0"
+            line: "{{ session_commands[desktop_env] | default(session_commands['default']) }}"
+            create: yes
+          notify: Перезапуск xrdp
+
+    - name: Добавление пользователей в группу tsusers
+      user:
+        name: "{{ item }}"
+        groups: tsusers
+        append: yes
+      loop: "{{ rdp_users }}"
+      ignore_errors: yes
+
+    - name: Убедиться, что группа tsusers существует
+      group:
+        name: tsusers
+        state: present
+      ignore_errors: yes
+
+    - name: Перезапуск службы
+      meta: flush_handlers
+
+  handlers:
+    - name: Перезапуск xrdp
+      systemd:
+        name: xrdp
+        state: restarted

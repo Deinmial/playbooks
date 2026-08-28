@@ -1,0 +1,112 @@
+---
+- name: Переустановка Kaspersky
+  hosts: all
+  become: yes
+
+  vars:
+    local_archive_src: "/home/GOVIRK.RU/d.homyakov/New.tar.gz"
+
+    # Пути на УДАЛЕННОМ сервере
+    remote_temp_dir: "/tmp/kaspersky_install"
+    remote_archive_dest: "/tmp/New.tar.gz"
+    script_path: "/tmp/install_kaspersky.sh"
+
+  tasks:
+    - name: Остановка служб Kaspersky
+      systemd:
+        name: "{{ item }}"
+        state: stopped
+      loop:
+        - klnagent64
+        - kesl
+      ignore_errors: yes
+
+    - name: Удаление пакетов Kaspersky
+      shell: apt-get remove --purge -y {{ item }} || true
+      loop:
+        - kesl
+        - kesl-gui
+        - klnagent64
+
+    - name: Удаление остаточных директорий
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/log/kaspersky
+        - /var/opt/kaspersky
+        - /opt/kaspersky
+        - /etc/opt/kaspersky
+
+    - name: Создание временной директории для установки
+      file:
+        path: "{{ remote_temp_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Копирование архива с локальной машины на сервер
+      copy:
+        src: "{{ local_archive_src }}"
+        dest: "{{ remote_archive_dest }}"
+        mode: '0644'
+
+    - name: Извлечение всех файлов из архива
+      shell: |
+        tar -xzf "{{ remote_archive_dest }}" -C "{{ remote_temp_dir }}"
+      args:
+        executable: /bin/bash
+
+    - name: Удаление временного архива с сервера
+      file:
+        path: "{{ remote_archive_dest }}"
+        state: absent
+
+    - name: Проверка извлеченных файлов
+      find:
+        paths: "{{ remote_temp_dir }}"
+        patterns: "*.rpm"
+      register: rpm_files
+
+    - name: Вывод списка найденных RPM
+      debug:
+        msg: "Найдено RPM файлов: {{ rpm_files.files | map(attribute='path') | list }}"
+
+    - name: Копирование скрипта установки на целевой хост
+      copy:
+        src: files/install_kaspersky.sh
+        dest: "{{ script_path }}"
+        mode: '0755'
+
+    - name: Восстановление кэша пакетов apt
+      shell: |
+        # Удаляем только файлы списков, оставляя структуру папок
+        find /var/lib/apt/lists/ -type f -delete
+        # Создаем папку partial, если её нет
+        mkdir -p /var/lib/apt/lists/partial
+        # Обновляем кэш
+        apt-get update -y
+      args:
+        executable: /bin/bash
+
+    - name: Выполнение скрипта установки Kaspersky
+      shell: "{{ script_path }}"
+      args:
+        chdir: "{{ remote_temp_dir }}"
+      environment:
+        SRC_DIR: "{{ remote_temp_dir }}"
+      register: install_result
+
+    - name: Вывод результата установки
+      debug:
+        var: install_result.stdout_lines
+
+    - name: Очистка временной директории
+      file:
+        path: "{{ remote_temp_dir }}"
+        state: absent
+
+    - name: Перезагрузка сервера
+      reboot:
+        reboot_timeout: 300
+        msg: "Перезагрузка после установки Kaspersky"
+        connect_timeout: 5

@@ -1,6 +1,6 @@
 ---
 - name: Настройка XRDP
-  hosts: uncertified
+  hosts: 1_Lesnichaya_10.38.94.41
   become: true
 
   vars:

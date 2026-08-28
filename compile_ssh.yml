@@ -1,0 +1,68 @@
+---
+- name: Compile and install OpenSSH 10.3p1
+  hosts: uncertified
+  become: yes
+  vars:
+    remote_base_dir: "/home/altws10admin"
+    remote_dir: "/home/altws10admin/openssh-10.3p1"
+
+  tasks:
+    - name: Comment out openssh repositories in sources.list
+      shell: sed -i 's/^\(.*openssh.*\)/#\1/' /etc/apt/sources.list
+
+    - name: Update package cache
+      shell: apt-get update
+
+    - name: Copy archive to remote machine
+      copy:
+        src: /home/GOVIRK.RU/d.homyakov/Загрузки/openssh-10.3p1.tar.gz
+        dest: /tmp/openssh-10.3p1.tar.gz
+
+    - name: Create remote directory
+      file:
+        path: "{{ remote_dir }}"
+        state: directory
+
+    - name: Extract OpenSSH archive on remote
+      unarchive:
+        src: /tmp/openssh-10.3p1.tar.gz
+        dest: "{{ remote_base_dir }}"
+        remote_src: yes
+
+    - name: Make configure script executable
+      file:
+        path: "{{ remote_dir }}/configure"
+        mode: '0755'
+
+    - name: Make ssh-keygen executable
+      file:
+        path: "{{ remote_dir }}/ssh-keygen"
+        mode: '0755'
+
+    - name: Configure OpenSSH
+      command: ./configure --prefix=/usr --sysconfdir=/etc/ssh --with-pam --with-systemd
+      args:
+        chdir: "{{ remote_dir }}"
+      environment:
+        PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+    - name: Compile OpenSSH
+      command: make
+      args:
+        chdir: "{{ remote_dir }}"
+
+    - name: Install OpenSSH
+      command: make install
+      args:
+        chdir: "{{ remote_dir }}"
+
+    - name: Restart SSH service
+      systemd:
+        name: sshd
+        state: restarted
+        daemon_reload: yes
+
+    - name: Clean up archive on remote
+      file:
+        path: /tmp/openssh-10.3p1.tar.gz
+        state: absent

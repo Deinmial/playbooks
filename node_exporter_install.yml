@@ -1,0 +1,104 @@
+---
+- name: Install and configure Node Exporter
+  hosts: all
+  become: yes
+  vars:
+    archive_path: "/home/GOVIRK.RU/d.homyakov/Загрузки/node_exporter-1.12.1.linux-amd64.tar.gz"
+    temp_dir: "/tmp/node_exporter_install"
+    binary_name: "node_exporter"
+
+  tasks:
+    - name: Create temporary directory for extraction
+      file:
+        path: "{{ temp_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy node_exporter archive to remote machine
+      copy:
+        src: "{{ archive_path }}"
+        dest: "{{ temp_dir }}/node_exporter.tar.gz"
+
+    - name: Extract node_exporter archive
+      unarchive:
+        src: "{{ temp_dir }}/node_exporter.tar.gz"
+        dest: "{{ temp_dir }}"
+        remote_src: yes
+
+    - name: Find extracted binary
+      find:
+        paths: "{{ temp_dir }}"
+        patterns: "node_exporter"
+        recurse: yes
+        file_type: file
+      register: found_binary
+
+    - name: Copy binary to /usr/bin
+      copy:
+        src: "{{ item.path }}"
+        dest: "/usr/bin/{{ binary_name }}"
+        remote_src: yes
+        mode: '0755'
+      with_items: "{{ found_binary.files }}"
+
+    - name: Remove temporary directory
+      file:
+        path: "{{ temp_dir }}"
+        state: absent
+
+    - name: Create node_exporter user
+      user:
+        name: node_exporter
+        shell: /bin/false
+        system: yes
+        create_home: no
+
+    - name: Set ownership of node_exporter binary
+      file:
+        path: "/usr/bin/{{ binary_name }}"
+        owner: node_exporter
+        group: node_exporter
+
+    - name: Create systemd service file for node_exporter
+      copy:
+        dest: /etc/systemd/system/node_exporter.service
+        content: |
+          [Unit]
+          Description=Prometheus Node Exporter
+          After=network.target
+
+          [Service]
+          User=node_exporter
+          Group=node_exporter
+          Type=simple
+          Restart=on-failure
+          ExecStart=/usr/bin/node_exporter
+
+          [Install]
+          WantedBy=multi-user.target
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable node_exporter service
+      systemd:
+        name: node_exporter
+        enabled: yes
+
+    - name: Start node_exporter service
+      systemd:
+        name: node_exporter
+        state: started
+
+    - name: Verify node_exporter is running
+      command: systemctl is-active node_exporter
+      register: service_status
+      changed_when: false
+
+    - name: Display service status
+      debug:
+        msg: "Node Exporter status: {{ service_status.stdout }}"
